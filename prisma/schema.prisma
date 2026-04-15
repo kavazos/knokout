@@ -1,0 +1,134 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  accounts      Account[]
+  sessions      Session[]
+
+  lastName String?
+  rating   Int     @default(1000)
+  points   Int     @default(0) // Очки за победы в турнирах
+
+  createdTournaments Tournament[] @relation("AdminTournaments")
+  wonTournaments     Tournament[] @relation("TournamentWinner")
+  participations     Participant[]
+  notifications      Notification[]
+  role               Role          @default(USER)
+}
+
+model Tournament {
+  id                String   @id @default(cuid())
+  name              String
+  participantsLimit Int
+  gamesPerMatch     Int      @default(1)
+  tieBreakType      String   @default("Armageddon")
+  gridType          String   @default("Draw")
+  difficulty        String   @default("HARD")
+  
+  status            String   @default("REGISTRATION")
+  createdAt         DateTime @default(now())
+  
+  userId            String?
+  creator           User?    @relation("AdminTournaments", fields: [userId], references: [id])
+  
+  winnerId          String?
+  winner            User?    @relation("TournamentWinner", fields: [winnerId], references: [id])
+  
+  participants      Participant[]
+  rounds            Round[]
+}
+
+model Participant {
+  id           String     @id @default(cuid())
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tournamentId String
+  tournament   Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  
+  frozenRating Int
+  matchesAsP1  Match[]    @relation("Player1")
+  matchesAsP2  Match[]    @relation("Player2")
+
+  @@unique([userId, tournamentId])
+}
+
+model Round {
+  id           String     @id @default(cuid())
+  number       Int
+  tournamentId String
+  tournament   Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  matches      Match[]
+}
+
+model Match {
+  id         String       @id @default(cuid())
+  roundId    String
+  round      Round        @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  player1Id  String?
+  player2Id  String?
+  player1    Participant? @relation("Player1", fields: [player1Id], references: [id])
+  player2    Participant? @relation("Player2", fields: [player2Id], references: [id])
+  score1     Float        @default(0)
+  score2     Float        @default(0)
+  isFinished Boolean      @default(false)
+  winnerId   String?
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  text      String
+  createdAt DateTime @default(now())
+  isRead    Boolean  @default(false)
+}
+
+enum Role {
+  USER
+  ADMIN
+}
