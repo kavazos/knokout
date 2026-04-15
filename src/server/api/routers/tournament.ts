@@ -307,4 +307,54 @@ export const tournamentRouter = createTRPCRouter({
         },
       });
     }),
+  
+  // Лидерборд всех игроков
+getLeaderboard: publicProcedure.query(async ({ ctx }) => {
+  return ctx.db.user.findMany({
+    orderBy: [{ rating: "desc" }, { points: "desc" }],
+    select: {
+      id: true,
+      name: true,
+      lastName: true,
+      rating: true,
+      points: true,
+      wonTournaments: { select: { id: true } },
+      participations: { select: { tournamentId: true } },
+    },
+  });
+}),
+
+// Снятие участника с турнира (только во время регистрации)
+kickParticipant: adminProcedure
+  .input(z.object({
+    participantId: z.string(),
+    tournamentId: z.string(),
+  }))
+  .mutation(async ({ ctx, input }) => {
+    const tournament = await ctx.db.tournament.findUnique({
+      where: { id: input.tournamentId },
+    });
+
+    if (!tournament) throw new TRPCError({ code: "NOT_FOUND", message: "Турнир не найден" });
+    if (tournament.status !== "REGISTRATION") {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Турнир уже начался, снять нельзя" });
+    }
+
+    const participant = await ctx.db.participant.findUnique({
+      where: { id: input.participantId },
+    });
+
+    if (!participant) throw new TRPCError({ code: "NOT_FOUND", message: "Участник не найден" });
+
+    await ctx.db.participant.delete({ where: { id: input.participantId } });
+
+    await ctx.db.notification.create({
+      data: {
+        userId: participant.userId,
+        text: `❌ Вы были сняты с турнира "${tournament.name}" администратором.`,
+      },
+    });
+
+    return { success: true };
+  }),
 });

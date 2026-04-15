@@ -12,6 +12,9 @@ export function Navbar() {
         <Link href="/" className="text-xl font-black italic tracking-tighter uppercase text-white hover:text-purple-400 transition-colors">
           Tournament <span className="text-purple-500">Hub</span>
         </Link>
+        <Link href="/leaderboard" className="text-white/60 hover:text-white text-sm font-bold uppercase tracking-widest transition-colors">
+          Leaderboard
+        </Link>
 
         <div className="flex items-center gap-6">
           {session ? (

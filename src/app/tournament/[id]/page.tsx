@@ -8,20 +8,17 @@ import { useState } from "react";
 
 export default function TournamentPage() {
   const { data: session } = useSession();
-  // Проверка на админа (замени на свою логику, если нужно)
   const isAdmin = session?.user?.email === "admin123@gmail.com";
 
   const params = useParams();
   const id = params?.id as string;
   const utils = api.useUtils();
 
-  // Состояние для временного ввода счета
   const [tempScores, setTempScores] = useState<Record<string, { s1: number; s2: number }>>({});
-  // Состояние для выбора победителя вручную
   const [manualWinner, setManualWinner] = useState<Record<string, string | null>>({});
 
   const { data: t, isLoading } = api.tournament.getById.useQuery({ id }, { enabled: !!id });
-  
+
   const join = api.tournament.join.useMutation({
     onSuccess: () => void utils.tournament.getById.invalidate({ id }),
     onError: (e) => alert(e.message),
@@ -34,6 +31,19 @@ export default function TournamentPage() {
     },
     onError: (e) => alert(e.message),
   });
+
+  // ── НОВОЕ: мутация кика ──────────────────────────────────────────────────
+  const kickParticipant = api.tournament.kickParticipant.useMutation({
+    onSuccess: () => void utils.tournament.getById.invalidate({ id }),
+    onError: (e) => alert(e.message),
+  });
+
+  const handleKick = (participantId: string, userName: string) => {
+    if (confirm(`Снять «${userName}» с турнира?`)) {
+      kickParticipant.mutate({ participantId, tournamentId: id });
+    }
+  };
+  // ────────────────────────────────────────────────────────────────────────
 
   if (isLoading || !t) {
     return (
@@ -73,7 +83,7 @@ export default function TournamentPage() {
               <span className="bg-purple-500/10 border border-purple-500/20 px-4 py-1.5 rounded-xl text-[10px] font-black text-purple-400 uppercase tracking-widest">{t.gridType}</span>
               <span className="bg-blue-500/10 border border-blue-500/20 px-4 py-1.5 rounded-xl text-[10px] font-black text-blue-400 uppercase tracking-widest">Тай-брейк: {t.tieBreakType}</span>
               <span className={`px-4 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest border ${
-                t.status === "REGISTRATION" ? "bg-green-500/10 border-green-500/20 text-green-400" : 
+                t.status === "REGISTRATION" ? "bg-green-500/10 border-green-500/20 text-green-400" :
                 t.status === "FINISHED" ? "bg-slate-500/10 border-slate-500/20 text-slate-400" :
                 "bg-blue-500/10 border-blue-500/20 text-blue-400"
               }`}>
@@ -81,7 +91,7 @@ export default function TournamentPage() {
               </span>
             </div>
           </div>
-          
+
           {t.status === "REGISTRATION" && (
             <div className="transition-all">
               {isParticipant ? (
@@ -90,9 +100,9 @@ export default function TournamentPage() {
                   <span className="text-purple-400 font-black uppercase tracking-widest text-sm italic">Вы участвуете</span>
                 </div>
               ) : (
-                <button 
-                  onClick={() => join.mutate({ tournamentId: id })} 
-                  disabled={join.isPending} 
+                <button
+                  onClick={() => join.mutate({ tournamentId: id })}
+                  disabled={join.isPending}
                   className="bg-purple-600 hover:bg-purple-500 px-10 py-5 rounded-[2rem] font-black uppercase tracking-widest shadow-2xl shadow-purple-500/40 transition-all hover:scale-105 active:scale-95 text-sm disabled:opacity-50"
                 >
                   {join.isPending ? "Вход..." : "Вступить в бой"}
@@ -103,16 +113,42 @@ export default function TournamentPage() {
         </div>
 
         {t.status === "REGISTRATION" ? (
-          <div className="bg-[#252545]/40 border border-white/5 rounded-[3rem] p-12 text-center backdrop-blur-sm">
-            <p className="text-slate-500 font-black uppercase tracking-[0.3em] mb-6 text-xs">Участники ({t.participants.length} / {t.participantsLimit})</p>
-            <div className="flex flex-wrap justify-center gap-4">
+          <div className="bg-[#252545]/40 border border-white/5 rounded-[3rem] p-12 backdrop-blur-sm">
+            <p className="text-slate-500 font-black uppercase tracking-[0.3em] mb-6 text-xs text-center">
+              Участники ({t.participants.length} / {t.participantsLimit})
+            </p>
+
+            {/* ── НОВОЕ: список участников с кнопкой кика для админа ── */}
+            <div className="flex flex-col gap-3 max-w-xl mx-auto">
               {t.participants.map((p, i) => (
-                <div key={i} className="bg-white/5 px-6 py-3 rounded-2xl border border-white/10 font-bold flex items-center gap-2">
-                   <span className="text-purple-500/50 text-[10px]">#0{i + 1}</span>
-                   {p.user.name} {p.user.lastName} <span className="text-purple-400/50 ml-2">({p.frozenRating})</span>
+                <div
+                  key={p.id}
+                  className="bg-white/5 px-6 py-3 rounded-2xl border border-white/10 flex items-center gap-3"
+                >
+                  <span className="text-purple-500/50 text-[10px] font-black shrink-0">
+                    #0{i + 1}
+                  </span>
+                  <span className="font-bold flex-1">
+                    {p.user.name} {p.user.lastName}
+                  </span>
+                  <span className="text-purple-400/50 text-sm">
+                    {p.frozenRating} MMR
+                  </span>
+
+                  {/* Кнопка кика — видна только администратору */}
+                  {isAdmin && (
+                    <button
+                      onClick={() => handleKick(p.id, `${p.user.name ?? ""} ${p.user.lastName ?? ""}`)}
+                      disabled={kickParticipant.isPending}
+                      className="ml-2 text-[10px] font-black uppercase tracking-widest text-red-400 hover:text-red-300 hover:bg-red-400/10 px-3 py-1.5 rounded-xl border border-red-400/20 hover:border-red-400/40 transition-all disabled:opacity-40"
+                    >
+                      ✕ Снять
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
+            {/* ───────────────────────────────────────────────────────── */}
           </div>
         ) : (
           <div className="flex gap-12 overflow-x-auto pb-20 custom-scrollbar">
@@ -122,10 +158,8 @@ export default function TournamentPage() {
                 <div className="space-y-8">
                   {round.matches?.map((match) => {
                     const matchScores = tempScores[match.id] ?? { s1: match.score1, s2: match.score2 };
-                    
-                    // ФИКС: Ничья только если счет одинаковый и НЕ 0:0
                     const isDraw = matchScores.s1 === matchScores.s2 && (matchScores.s1 > 0 || matchScores.s2 > 0);
-                    
+
                     return (
                       <div key={match.id} className={`bg-[#252545]/60 border p-6 rounded-[2.5rem] transition-all ${match.isFinished ? "border-green-500/20" : "border-white/5"}`}>
                         <div className="space-y-4">
@@ -134,8 +168,8 @@ export default function TournamentPage() {
                               {match.player1?.user.lastName ?? "???"}
                             </span>
                             {isAdmin && !match.isFinished ? (
-                              <input 
-                                type="number" 
+                              <input
+                                type="number"
                                 className="w-12 bg-white/5 border border-white/10 rounded-lg text-center font-black text-purple-400 p-1"
                                 value={matchScores.s1}
                                 onChange={(e) => handleScoreChange(match.id, "s1", e.target.value)}
@@ -152,8 +186,8 @@ export default function TournamentPage() {
                               {match.player2?.user.lastName ?? "???"}
                             </span>
                             {isAdmin && !match.isFinished ? (
-                              <input 
-                                type="number" 
+                              <input
+                                type="number"
                                 className="w-12 bg-white/5 border border-white/10 rounded-lg text-center font-black text-purple-400 p-1"
                                 value={matchScores.s2}
                                 onChange={(e) => handleScoreChange(match.id, "s2", e.target.value)}
@@ -163,33 +197,32 @@ export default function TournamentPage() {
                             )}
                           </div>
                         </div>
-                        
+
                         {!match.isFinished && isAdmin && (
                           <div className="mt-6 space-y-4">
-                            {/* Блок выбора победителя при ничьей */}
                             {isDraw && (
                               <div className="bg-purple-500/5 border border-purple-500/20 rounded-2xl p-4 transition-all">
                                 <p className="text-[9px] font-black uppercase text-purple-400 mb-3 text-center tracking-widest">
-                                  {t.tieBreakType === "Blitz" 
-                                    ? "Ничья! Кто выиграл доп. партию?" 
+                                  {t.tieBreakType === "Blitz"
+                                    ? "Ничья! Кто выиграл доп. партию?"
                                     : `Ничья! Система применит тай-брейк: ${t.tieBreakType}`}
                                 </p>
                                 <div className="flex gap-2">
-                                  <button 
+                                  <button
                                     onClick={() => setManualWinner(prev => ({ ...prev, [match.id]: match.player1Id }))}
                                     className={`flex-1 py-2 rounded-xl text-[10px] font-bold transition-all border ${
-                                      manualWinner[match.id] === match.player1Id 
-                                      ? "bg-purple-500 border-purple-500 text-white" 
+                                      manualWinner[match.id] === match.player1Id
+                                      ? "bg-purple-500 border-purple-500 text-white"
                                       : "bg-white/5 border-white/10 text-slate-400 hover:border-purple-500/40"
                                     }`}
                                   >
                                     {match.player1?.user.lastName}
                                   </button>
-                                  <button 
+                                  <button
                                     onClick={() => setManualWinner(prev => ({ ...prev, [match.id]: match.player2Id }))}
                                     className={`flex-1 py-2 rounded-xl text-[10px] font-bold transition-all border ${
-                                      manualWinner[match.id] === match.player2Id 
-                                      ? "bg-purple-500 border-purple-500 text-white" 
+                                      manualWinner[match.id] === match.player2Id
+                                      ? "bg-purple-500 border-purple-500 text-white"
                                       : "bg-white/5 border-white/10 text-slate-400 hover:border-purple-500/40"
                                     }`}
                                   >
@@ -204,22 +237,20 @@ export default function TournamentPage() {
                               </div>
                             )}
 
-                            <button 
+                            <button
                               onClick={() => {
                                 const finalS1 = matchScores.s1;
                                 const finalS2 = matchScores.s2;
-                                
                                 let winnerId = finalS1 > finalS2 ? match.player1Id : match.player2Id;
                                 if (finalS1 === finalS2) {
                                   winnerId = manualWinner[match.id] || null;
                                 }
-
-                                updateMatch.mutate({ 
-                                  matchId: match.id, 
-                                  score1: finalS1, 
-                                  score2: finalS2, 
-                                  isFinished: true, 
-                                  winnerId: winnerId 
+                                updateMatch.mutate({
+                                  matchId: match.id,
+                                  score1: finalS1,
+                                  score2: finalS2,
+                                  isFinished: true,
+                                  winnerId: winnerId
                                 });
                               }}
                               disabled={updateMatch.isPending || (t.tieBreakType === "Blitz" && isDraw && !manualWinner[match.id])}
